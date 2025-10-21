@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Interactive Business Process Whiteboard</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/leader-line@1.0.8/leader-line.min.js"></script>
+
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:#f8f9fb;color:#1f2937;font-weight:300;overflow:hidden;
+    font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+  }
+
+  .container{display:flex;flex-direction:column;height:100vh}
+  .nav-bar{background:#fff;border-bottom:1px solid #e5e7eb;min-height:64px;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;z-index:100}
+  .nav-title{font-size:18px;font-weight:600}
+  .nav-controls{display:flex;gap:10px;align-items:center}
+
+  .nav-select{
+    font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    font-weight:600;font-size:15px;letter-spacing:.1px;
+    padding:10px 44px 10px 14px;min-width:420px;cursor:pointer;border-radius:10px;
+    color:#111;background:#fff;border:1px solid #d1d5db;box-shadow:0 1px 2px rgba(0,0,0,.04);
+    appearance:none;-webkit-appearance:none;-moz-appearance:none;
+    background-image:url('data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"20\" height=\"20\" viewBox=\"0 0 20 20\"><path d=\"M5 7l5 6 5-6\" fill=\"none\" stroke=\"%23111\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>');
+    background-repeat:no-repeat;background-position:right 12px center;background-size:16px 16px;
+    transition:border-color .12s ease, box-shadow .12s ease;
+  }
+  .nav-select:focus{outline:none;border-color:#111;box-shadow:0 0 0 3px rgba(0,0,0,.08)}
+
+  /* Export button style (matches dropdown aesthetic) */
+  .action-btn{
+    font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
+    font-weight:600;font-size:15px;letter-spacing:.1px;
+    padding:10px 14px;cursor:pointer;border-radius:10px;
+    color:#111;background:#fff;border:1px solid #d1d5db;box-shadow:0 1px 2px rgba(0,0,0,.04);
+    transition:border-color .12s ease, box-shadow .12s ease, transform .06s ease;
+  }
+  .action-btn:active{transform:translateY(1px)}
+  .action-btn:focus{outline:none;border-color:#111;box-shadow:0 0 0 3px rgba(0,0,0,.08)}
+
+  .main-content{
+    flex:1;display:flex;flex-direction:column;background:#fff;margin:0 12px 12px;border-radius:10px;
+    box-shadow:0 1px 3px rgba(0,0,0,.08);overflow:hidden;position:relative
+  }
+  .process-title{background:#000;color:#fff;text-align:center;padding:22px 12px;font-size:26px;font-weight:400;letter-spacing:-.01em}
+
+  .diagram-area{
+    flex:1;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;
+    background:#f3f3f5;background-image:radial-gradient(circle,#d1d5db 1px,transparent 1px);background-size:20px 20px;min-height:420px
+  }
+  svg.rays{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+  .ray{stroke:#CCCCCC;stroke-width:1;vector-effect:non-scaling-stroke}
+  .leader-line{z-index:2 !important}
+
+  .legend{position:absolute;top:18px;left:18px;z-index:3;background:#fff;padding:12px 14px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.1);font-size:12px}
+  .legend-title{font-weight:600;color:#374151;margin-bottom:6px}
+  .legend-item{display:flex;align-items:center;gap:8px;margin:5px 0}
+  .legend-line{width:28px;height:2px}
+  .legend-line.solid{background:#000}
+  .legend-line.dashed{background:repeating-linear-gradient(90deg,#000 0 4px,transparent 4px 8px)}
+
+  .process-nodes{position:absolute;inset:0;z-index:3}
+  .process-node{
+    position:absolute;width:140px;height:96px;background:#fff;border:none;border-radius:10px;
+    display:flex;align-items:center;justify-content:center;text-align:center;font-size:13px;color:#4b5563;padding:12px;
+    box-shadow:0 2px 4px rgba(0,0,0,.06);user-select:none;cursor:grab;z-index:4;
+    transition:transform .15s ease, box-shadow .15s ease
+  }
+  .process-node:hover{transform:translateY(-2px);box-shadow:0 8px 18px rgba(0,0,0,.12)}
+  .process-node:active{cursor:grabbing}
+
+  .node-frame{position:absolute;inset:0;pointer-events:none}
+  .node-rect{fill:transparent;stroke:#111;stroke-width:2;stroke-dasharray:8 5;rx:10;ry:10;vector-effect:non-scaling-stroke}
+  .node-rect.solid{stroke-dasharray:none;stroke-width:3}
+
+  /* NetSuite special (black box; stroke set via JS per state) */
+  .process-node.netsuite-box{background:#111;color:#fff}
+  .process-node.netsuite-box img{max-width:96px;max-height:36px;object-fit:contain;pointer-events:none}
+
+  .line-anchor{position:absolute;width:0;height:0;pointer-events:none}
+
+  .toggle-pin{
+    position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer;z-index:50;box-shadow:0 1px 2px rgba(0,0,0,.15)
+  }
+  .toggle-pin .inner-dot{width:10px;height:10px;background:#111;border-radius:50%}
+  .toggle-pin.solid{border:2px solid #111}
+  .toggle-pin.dashed{border:2px dashed #111}
+
+  .delete-pill{
+    position:absolute;width:26px;height:26px;border-radius:50%;
+    background:#e5e7eb;color:#fff;border:2px solid #e5e7eb;
+    display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;line-height:1;
+    cursor:pointer;z-index:51;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .12s ease, background .12s ease, border-color .12s ease
+  }
+  .delete-pill:active{transform:scale(.95)}
+  .delete-pill.armed{background:#ef4444;border-color:#ef4444}
+  .delete-pill span{transform:translateY(-1px)}
+
+  .celigo-center{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:140px;height:140px;border-radius:50%;background:radial-gradient(ellipse at 60% 40%,#2d3748,#1a202c);
+    border:3px solid #fff;color:#fff;font-weight:700;font-size:22px;display:flex;align-items:center;justify-content:center;z-index:3;user-select:none;cursor:grab;box-shadow:0 10px 24px rgba(0,0,0,0.25)
+  }
+
+  .canvas-tiles-layer{position:absolute;inset:0;z-index:6;pointer-events:none}
+  .canvas-tiles-layer .logo-tile{pointer-events:auto}
+
+  .app-tiles-drawer{
+    position:fixed;left:0;right:0;bottom:0;z-index:500;background:#000;border-top:2px solid #fff;
+    height:140px;min-height:140px;max-height:85vh;display:flex;flex-direction:column
+  }
+  .drawer-handle{transform:translateY(-18px);display:flex;justify-content:center;align-items:center;padding:8px 0;cursor:ns-resize;position:relative;z-index:1000}
+  .resize-handle{display:flex;width:28px;height:18px;flex-direction:column;gap:3px;border:1px solid #fff;border-radius:6px;background:#d9d9d9;padding:4px}
+  .resize-row{display:flex;gap:3px;justify-content:space-between}
+  .resize-dot{width:3px;height:3px;border-radius:50%;background:#000}
+
+  .app-tiles-section{flex:1;overflow-y:auto;overflow-x:hidden;background:#000;padding:18px 16px 24px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+  .tiles-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:18px}
+  .tile-category{background:#fff;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 1px 2px rgba(0,0,0,.06);overflow:hidden;display:flex;flex-direction:column;min-height:160px}
+  .category-title{font-weight:600;color:#374151;padding:12px 14px;background:#f7f8fb;border-bottom:1px solid #edf0f3;position:sticky;top:0;z-index:1}
+  .logos-wrap{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:14px}
+  @media (min-width:1400px){ .logos-wrap{grid-template-columns:repeat(5,1fr);} }
+
+  .logo-tile{background:transparent;border:0;border-radius:12px;min-height:102px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;user-select:none;cursor:grab;transition:.12s;position:relative}
+  .logo-tile.dragging{transform:rotate(2deg) scale(1.05);z-index:999;filter:drop-shadow(0 12px 20px rgba(0,0,0,.18))}
+  .ios-squircle{width:72px;height:72px;border-radius:20px;background:#fff;border:1px solid #e5e7eb;display:flex;align-items:center;justify-content:center}
+  .logo-tile img{max-width:42px;max-height:42px;object-fit:contain;pointer-events:none;display:block}
+  .logo-name{margin-top:8px;font-size:12px;color:#374151;text-align:center;line-height:1.15;max-width:100px}
+
+  .reset-btn{position:fixed;top:88px;z-index:501;background:#fff;color:#111;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;font-weight:500;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+  #resetNodesBtn{right:152px}
+  #resetTilesBtn{right:24px}
+</style>
+</head>
+<body>
+  <div class="container">
+    <div class="nav-bar">
+      <div class="nav-title">Interactive Business Process Whiteboard</div>
+      <div class="nav-controls">
+        <select id="pageSelect" class="nav-select" title="Choose a diagram"></select>
+        <button id="exportAskBtn" class="action-btn" title="Export current diagram to JSON">Export JSON for Ask Celigo</button>
+      </div>
+    </div>
+
+    <div class="main-content">
+      <div id="pageTitle" class="process-title">Loading…</div>
+
+      <div class="diagram-area" id="diagram">
+        <svg class="rays" id="rays"></svg>
+
+        <div class="legend">
+          <div class="legend-title">Legend</div>
+          <div class="legend-item"><div class="legend-line solid"></div><span>Current State</span></div>
+          <div class="legend-item"><div class="legend-line dashed"></div><span>Future State</span></div>
+        </div>
+
+        <div class="celigo-center" id="node-center">celigo</div>
+        <div class="process-nodes" id="nodesWrap"></div>
+        <div class="canvas-tiles-layer" id="tilesLayer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Page-scoped reset buttons -->
+  <button class="reset-btn" id="resetNodesBtn">Reset Nodes</button>
+  <button class="reset-btn" id="resetTilesBtn">Reset All Tiles</button>
+
+  <div class="app-tiles-drawer" id="drawer">
+    <div class="drawer-handle" id="drawerHandle" title="Drag to resize drawer">
+      <div class="resize-handle">
+        <div class="resize-row"><span class="resize-dot"></span><span class="resize-dot"></span><span class="resize-dot"></span></div>
+        <div class="resize-row"><span class="resize-dot"></span><span class="resize-dot"></span><span class="resize-dot"></span></div>
+        <div class="resize-row"><span class="resize-dot"></span><span class="resize-dot"></span><span class="resize-dot"></span></div>
+      </div>
+    </div>
+    <div class="app-tiles-section"><div class="tiles-grid" id="tilesGrid"></div></div>
+  </div>
+
+<script>
+/* ========= DOM refs ========= */
+const drawer=document.getElementById('drawer');
+const drawerHandle=document.getElementById('drawerHandle');
+const diagram=document.getElementById('diagram');
+const tilesLayer=document.getElementById('tilesLayer');
+const raysSvg=document.getElementById('rays');
+const nodesWrap=document.getElementById('nodesWrap');
+const centerEl=document.getElementById('node-center');
+const pageTitleEl=document.getElementById('pageTitle');
+const pageSelect=document.getElementById('pageSelect');
+const resetTilesBtn=document.getElementById('resetTilesBtn');
+const resetNodesBtn=document.getElementById('resetNodesBtn');
+const exportAskBtn=document.getElementById('exportAskBtn');
+
+/* ========= Drawer resize ========= */
+let resizing=false,startY=0,startH=0;
+drawerHandle.addEventListener('mousedown', e=>{
+  resizing=true;startY=e.clientY;startH=drawer.getBoundingClientRect().height;
+  document.body.style.userSelect='none';
+});
+window.addEventListener('mousemove', e=>{
+  if(!resizing) return;
+  const dy=startY-e.clientY;
+  const h=Math.max(140,Math.min(window.innerHeight*0.85,startH+dy));
+  drawer.style.height=h+'px';
+  fitDiagramToViewport();
+});
+window.addEventListener('mouseup',()=>{resizing=false;document.body.style.userSelect='';});
+
+/* ========= Image fallbacks ========= */
+function attachImgFallbacks(scope=document){
+  scope.querySelectorAll('img').forEach(img=>{
+    if(img.dataset.boundFallback) return;
+    img.dataset.boundFallback='1';
+    img.addEventListener('error', ()=>{
+      const alt = img.dataset.altSrc;
+      if(alt && !img.dataset.triedAlt){ img.dataset.triedAlt = '1'; img.src = alt; return; }
+      const tile=img.closest('.logo-tile,.netsuite-box'); if(!tile) return;
+      const nm=(tile.querySelector('.logo-name')?.textContent)||'App';
+      if(img.parentElement && img.closest('.netsuite-box')){
+        img.remove();
+        const d=document.createElement('div'); d.style.color='#fff'; d.style.fontWeight='600'; d.textContent=nm; tile.appendChild(d);
+      } else if (img.parentElement){
+        img.parentElement.remove();
+        const label=document.createElement('div');
+        label.style.fontSize='12px'; label.style.color='#374151'; label.style.textAlign='center'; label.textContent=nm;
+        tile.appendChild(label);
+      }
+    });
+  });
+}
+
+/* ========= Tiles: per-page persistence ========= */
+let currentPageId=null;
+const LS_TILES='ibpw.tiles.v1';
+const tilesState = (()=>{ try{ return JSON.parse(localStorage.getItem(LS_TILES)||'{}')||{}; }catch(_){ return {}; }})();
+
+function saveTilesForPage(pageId){
+  if(!pageId) return;
+  const data=[...tilesLayer.querySelectorAll('.logo-tile.app-tile')].map(el=>({
+    id: el.dataset.tileId || ('tile-'+Math.random().toString(36).slice(2,9)),
+    name: el.querySelector('.logo-name')?.textContent || '',
+    src:  el.querySelector('img')?.getAttribute('src') || '',
+    altSrc: el.querySelector('img')?.dataset.altSrc || '',
+    left: parseFloat(el.style.left)||0,
+    top:  parseFloat(el.style.top)||0
+  }));
+  tilesState[pageId]=data;
+  localStorage.setItem(LS_TILES, JSON.stringify(tilesState));
+}
+function createTileElementFromData(d){
+  const tile=document.createElement('div');
+  tile.className='logo-tile app-tile';
+  tile.dataset.tileId=d.id;
+  tile.style.position='absolute';
+  tile.style.left=d.left+'px';
+  tile.style.top=d.top+'px';
+  tile.style.zIndex='6';
+  tile.style.cursor='grab';
+
+  const squircle=document.createElement('div'); squircle.className='ios-squircle';
+  if(d.src){
+    const img=document.createElement('img'); img.alt=d.name; img.src=d.src; if(d.altSrc) img.dataset.altSrc=d.altSrc; squircle.appendChild(img);
+  }
+  const name=document.createElement('div'); name.className='logo-name'; name.textContent=d.name;
+  tile.appendChild(squircle); tile.appendChild(name);
+  attachImgFallbacks(tile);
+  makeDraggable(tile, diagram, ()=>updateSavedTilePos(tile));
+  return tile;
+}
+function renderTilesForPage(pageId){
+  tilesLayer.innerHTML='';
+  const list=tilesState[pageId]||[];
+  list.forEach(d=> tilesLayer.appendChild(createTileElementFromData(d)));
+}
+function updateSavedTilePos(tile){
+  const id = tile.dataset.tileId;
+  if(!id || !currentPageId) return;
+  const list = tilesState[currentPageId] || [];
+  const item = list.find(t=>t.id===id);
+  if(item){
+    item.left = parseFloat(tile.style.left)||0;
+    item.top  = parseFloat(tile.style.top)||0;
+    localStorage.setItem(LS_TILES, JSON.stringify(tilesState));
+  }
+}
+function enableDrawerTileDnD(){
+  document.querySelectorAll('.logo-tile.app-tile').forEach(tile=>{
+    if(tile.dataset.boundDrag) return;
+    tile.dataset.boundDrag='1';
+    tile.addEventListener('dragstart', e=>{
+      tile.classList.add('dragging');
+      e.dataTransfer.setData('text/x-tile-html', tile.innerHTML);
+    });
+    tile.addEventListener('dragend',()=>tile.classList.remove('dragging'));
+  });
+}
+diagram.addEventListener('dragover',e=>e.preventDefault());
+diagram.addEventListener('drop',e=>{
+  e.preventDefault();
+  const html = e.dataTransfer.getData('text/x-tile-html') || '';
+  const dropped=document.createElement('div');
+  dropped.className='logo-tile app-tile';
+  dropped.innerHTML = html;
+
+  const r=diagram.getBoundingClientRect();
+  dropped.style.position='absolute';
+  dropped.style.left=(e.clientX-r.left-40)+'px';
+  dropped.style.top =(e.clientY-r.top-20)+'px';
+  dropped.style.zIndex='6';
+  dropped.style.cursor='grab';
+  dropped.dataset.tileId = 'tile-'+Math.random().toString(36).slice(2,9);
+
+  tilesLayer.appendChild(dropped);
+  attachImgFallbacks(dropped);
+  makeDraggable(dropped, diagram, ()=>updateSavedTilePos(dropped));
+
+  if(!tilesState[currentPageId]) tilesState[currentPageId]=[];
+  const name = dropped.querySelector('.logo-name')?.textContent || '';
+  const img  = dropped.querySelector('img');
+  tilesState[currentPageId].push({
+    id: dropped.dataset.tileId,
+    name, src: img?img.getAttribute('src'):'', altSrc: img?img.dataset.altSrc:'', 
+    left: parseFloat(dropped.style.left)||0, top: parseFloat(dropped.style.top)||0
+  });
+  localStorage.setItem(LS_TILES, JSON.stringify(tilesState));
+});
+resetTilesBtn.addEventListener('click',()=>{
+  if(!currentPageId) return;
+  tilesState[currentPageId]=[];
+  tilesLayer.innerHTML='';
+  localStorage.setItem(LS_TILES, JSON.stringify(tilesState));
+});
+
+/* ========= Rays ========= */
+function drawRays(){
+  raysSvg.innerHTML='';
+  const svgRect=raysSvg.getBoundingClientRect();
+  const cRect=centerEl.getBoundingClientRect();
+  const cx = (cRect.left - svgRect.left) + cRect.width/2;
+  const cy = (cRect.top  - svgRect.top ) + cRect.height/2;
+
+  const totalLen=Math.max(800, window.innerHeight*0.3);
+  const half=totalLen/2;
+
+  for(let deg=0;deg<360;deg+=30){
+    const rad=(deg-90)*Math.PI/180, dx=Math.cos(rad), dy=Math.sin(rad);
+    const x1=cx-dx*half, y1=cy-dy*half, x2=cx+dx*half, y2=cy+dy*half;
+    const line=document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',x1); line.setAttribute('y1',y1); line.setAttribute('x2',x2); line.setAttribute('y2',y2);
+    line.setAttribute('class','ray'); raysSvg.appendChild(line);
+  }
+}
+
+/* ========= Pages config ========= */
+const RINGS = { 1:{rx:28, ry:20}, 2:{rx:36, ry:27}, 3:{rx:43, ry:32} };
+
+const PAGES=[
+  {id:'dwa', title:'Data Warehousing and Analytics', netsuite:true,
+   nodes:[
+     'Enterprise Apps','Data Exploration','BI / Reporting','Predictive Analytics',
+     'Data-driven Applications','3rd Party','Cloud Data Warehouse','Corporate',
+     'Mobile','Web','IoT'
+   ]},
+  {id:'hr', title:'Human Resources / Hire to Retire', netsuite:false,
+   nodes:[
+     'HRIS','Benefits','Performance\nManagement','SSO / Identity\nManagement',
+     'Productivity\nApps','Job-Specific\nApps','Timesheets','ATS','Training',
+     'Expense\nManagement','ERP','Accounting'
+   ]},
+  {id:'mktg', title:'Marketing Automation', netsuite:true,
+   nodes:[
+     'Advertising / Promotion','Data & Analytics','Management','CRM',
+     'Marketing Automation','Intent','Content & Experience'
+   ]},
+  {id:'fin', title:'Finance Automation', netsuite:true,
+   nodes:[
+     'CRM','Subscriptions & Payments','CPQ','Accounting Close',
+     'Expense Management','Corporate Performance','Contract Management','A/P & Procurement'
+   ]},
+  {id:'saas', title:'SaaS, Services', netsuite:true,
+   nodes:[
+     'Productivity & Collaboration','Other','Storefronts & Marketplaces',
+     'Fulfillment (WMS/3PL, EDI/Returns)','Payment Gateways/POS','Manufacturing',
+     'Demand Planning/Forecasting','Portfolio Management','Data Warehouse/Analytics',
+     'HR/Employee Onboarding','Sales & Marketing','Finance','Customer Experience Management'
+   ]},
+  {id:'productcos', title:'Product Companies (Ecommerce, Wholesale Distribution, Manufacturing, Supply Chain)', netsuite:true,
+   nodes:[
+     'Storefronts & Marketplaces','Fulfillment (WMS/3PL, EDI/Returns)',
+     'Payment Gateways/POS','Manufacturing','Demand Planning/Forecasting',
+     'Portfolio Management','Data Warehouse/Analytics','HR/Employee Onboarding',
+     'Sales & Marketing','Finance','Customer Experience Management'
+   ]},
+  {id:'3pl', title:'3PL Process', netsuite:true,
+   nodes:['Retail End','Supplier (1)','B2B Warehouse','B2C Customer','Supplier (2)']},
+  {id:'item', title:'Item Management', netsuite:true,
+   nodes:['Storefronts','Marketplaces','POS','WMS','OMS','CRM','PLM','PIM','Data Source']},
+  {id:'c360', title:'Customer Experience Management', netsuite:true,
+   nodes:[
+     'Product Usage','Support','Customer Success','Marketing',
+     'LMS Enablement','Advocacy','PSA / Onboarding & Implementation','Other'
+   ]},
+  {id:'dw', title:'Data Warehouse', netsuite:true,
+   nodes:[
+     'Enterprise Apps','Data Exploration','BI / Reporting','Predictive Analytics',
+     'Data-driven Applications','3rd Party','Cloud Data Warehouse','Corporate',
+     'Mobile','Web','IoT'
+   ]},
+  {id:'demand', title:'Demand Planning', netsuite:true,
+   nodes:['Vendor','Purchase Orders','Data Analytics','Sales Orders','Inventory','Product Information','Shipments','Accounts','Receipts']}
+];
+
+/* ========= Drawer content (GitHub) ========= */
+const CDN_MARKS = 'https://cdn.jsdelivr.net/gh/kenekenner/SW2025-Logomarks@main/';
+const CDN_TYPES = 'https://cdn.jsdelivr.net/gh/kenekenner/SW2025-Logotypes@main/';
+const CATEGORIES = [
+  { title:'Storefronts', items:[{label:'Shopify',file:'Shopify.svg'},{label:'BigCommerce',file:'BigCommerce.svg'},{label:'WooCommerce',file:'WooCommerce.svg'},{label:'Magento',file:'Magento.svg'}]},
+  { title:'Marketplaces', items:[{label:'Amazon',file:'Amazon.svg'},{label:'eBay',file:'Ebay.svg'},{label:'Wayfair',file:'Wayfair.svg'},{label:'Walmart',file:'Walmart.svg'}]},
+  { title:'Supply Chain / Logistics', items:[{label:'3PL',file:'3PL.svg'},{label:'3PL Central',file:'3PL_Central.svg'},{label:'EDI',file:'EDI.svg'},{label:'Shipwire',file:'Shipwire.svg'},{label:'Orderful',file:'Orderful.svg'},{label:'ShipStation',file:'Shipstation.svg'}]},
+  { title:'Returns', items:[{label:'Loop',file:'Loop.svg'},{label:'Returnly',file:'Returnly.svg'}]},
+  { title:'Payment Gateways', items:[{label:'PayPal',file:'PayPal.svg'},{label:'Stripe',file:'Stripe.svg'},{label:'Chargebee',file:'Chargebee.svg'}]},
+  { title:'Universal Connectors', items:[{label:'Rest API',file:'Rest_API.svg'},{label:'HTTPS',file:'HTTPS.svg'},{label:'FTP',file:'FTP.svg'},{label:'Wrapper',file:'Wrapper.svg'},{label:'WebHooks',file:'Webhooks.svg'},{label:'SOAP',file:'SOAP.svg'},{label:'BLOB',file:'BLOB.svg'}]},
+  { title:'HR', items:[{label:'ADP',file:'ADP.svg'},{label:'BambooHR',file:'BambooHR.svg'},{label:'Workday',file:'Workday.svg'},{label:'Greenhouse',file:'Greenhouse.svg'}]},
+  { title:'Sales / Marketing', items:[{label:'Salesforce',file:'Salesforce.svg'},{label:'Klaviyo',file:'Klaviyo.svg'},{label:'HubSpot',file:'HubSpot.svg'},{label:'Marketo',file:'Marketo.svg'},{label:'Microsoft',file:'Microsoft.svg'},{label:'Mailchimp',file:'Mailchimp.svg'}]},
+  { title:'Data Warehouse', items:[{label:'Snowflake',file:'Snowflake.svg'},{label:'Azure',file:'Azure.svg'},{label:'MySQL',file:'MySQL.svg'},{label:'PostgreSQL',file:'PostgreSQL.svg'},{label:'Google Big Query',file:'Google_Big_Query.svg'}]},
+  { title:'Analytics', items:[{label:'Power BI',file:'PowerBI.svg'},{label:'Google Analytics',file:'GoogleAnalytics.svg'}]},
+  { title:'Customer 360º', items:[{label:'Jira Software',file:'Jira_Software.svg'},{label:'Servicenow',file:'Servicenow.svg'},{label:'Zendesk Support',file:'Zendesk_Support.svg'},{label:'Freshdesk',file:'Freshdesk.svg'}]},
+  { title:'Authentication and Development', items:[{label:'Okta',file:'Okta.svg'},{label:'Azure Active Directory',file:'Azure_Active_Directory.svg'},{label:'GitHub',file:'GitHub.svg'},{label:'Twilio',file:'Twilio.svg'}]},
+  { title:'Productivity', items:[{label:'Smartsheet',file:'Smartsheet.svg'},{label:'Box',file:'Box.svg'},{label:'Slack',file:'Slack.svg'},{label:'Google Workspace',file:'Google_Workspace.svg'},{label:'Asana',file:'Asana.svg'}]},
+  { title:'Other', items:[{label:'SAP Concur',file:'SAP_Concur..svg'},{label:'SAP Ariba',file:'SAP_Ariba.svg'},{label:'NetSuite',file:'Netsuite.svg'}]},
+];
+
+function buildDrawer(){
+  const grid=document.getElementById('tilesGrid'); grid.innerHTML='';
+  CATEGORIES.forEach(cat=>{
+    const section=document.createElement('section');
+    section.className='tile-category';
+    section.innerHTML=`<div class="category-title">${cat.title}</div><div class="logos-wrap"></div>`;
+    const wrap=section.querySelector('.logos-wrap');
+    cat.items.forEach(app=>{
+      const tile=document.createElement('div');
+      tile.className='logo-tile app-tile'; tile.draggable=true;
+      const squircle=document.createElement('div'); squircle.className='ios-squircle';
+      const img=document.createElement('img'); img.alt=app.label;
+      img.src = CDN_MARKS + app.file; img.dataset.altSrc = CDN_TYPES + app.file;
+      squircle.appendChild(img);
+      const name=document.createElement('div'); name.className='logo-name'; name.textContent=app.label;
+      tile.appendChild(squircle); tile.appendChild(name); wrap.appendChild(tile);
+    });
+    grid.appendChild(section);
+  });
+  attachImgFallbacks(grid); enableDrawerTileDnD();
+}
+
+/* ========= Nodes/lines: per-page persistence ========= */
+let nodes=[]; const nodeState=new Map();
+const LS_NODES='ibpw.nodes.v1';
+const nodesStore = (()=>{ try{ return JSON.parse(localStorage.getItem(LS_NODES)||'{}')||{}; }catch(_){ return {}; }})();
+
+function slug(s){ return s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,''); }
+
+function sizeNodeRect(node){
+  const rectEl=node.querySelector('.node-rect'); if(!rectEl) return;
+  const w=node.clientWidth, h=node.clientHeight, inset=1.5;
+  rectEl.setAttribute('x', inset); rectEl.setAttribute('y', inset);
+  rectEl.setAttribute('width', Math.max(0, w - inset*2));
+  rectEl.setAttribute('height',Math.max(0, h - inset*2));
+  rectEl.setAttribute('rx','10'); rectEl.setAttribute('ry','10');
+}
+function ensurePin(n){ let pin=n.querySelector('.toggle-pin'); if(!pin){ pin=document.createElement('div'); pin.className='toggle-pin solid'; pin.innerHTML='<div class="inner-dot"></div>'; n.appendChild(pin);} return pin; }
+function ensureDeletePill(n){ let del=n.querySelector('.delete-pill'); if(!del){ del=document.createElement('div'); del.className='delete-pill'; del.innerHTML='<span>×</span>'; n.appendChild(del);} return del; }
+function ensureAnchor(n){ let a=n.querySelector('.line-anchor'); if(!a){ a=document.createElement('div'); a.className='line-anchor'; n.appendChild(a);} return a; }
+
+function computeJoin(n){
+  const nr=n.getBoundingClientRect(), cr=centerEl.getBoundingClientRect();
+  const nx=nr.left+nr.width/2, ny=nr.top+nr.height/2, cx=cr.left+cr.width/2, cy=cr.top+cr.height/2;
+  const dx=cx-nx, dy=cy-ny, W=nr.width, H=nr.height; let x,y;
+  if(Math.abs(dx)>Math.abs(dy)){ const m=dy/((dx===0)?1e-6:dx); if(dx>0){ x=W; y=H/2 + m*(W/2);} else { x=0; y=H/2 - m*(W/2);} }
+  else{ const m=dx/((dy===0)?1e-6:dy); if(dy>0){ y=H; x=W/2 + m*(H/2);} else { y=0; x=W/2 - m*(H/2);} }
+  x=Math.max(0,Math.min(W,x)); y=Math.max(0,Math.min(H,y)); return {x,y,W,H};
+}
+function sideFromJoin(x,y,W,H){ const e=8; if(x<=e) return'left'; if(x>=W-e) return'right'; if(y<=e) return'top'; return'bottom'; }
+function placePinDeleteAndAnchor(n,pin,del,anchor){
+  const {x,y,W,H}=computeJoin(n);
+  anchor.style.left=x+'px'; anchor.style.top=y+'px';
+  const pinR=13; pin.style.left=(x-pinR)+'px'; pin.style.top=(y-pinR)+'px';
+  const pillR=13,gap=10; let cx,cy; const opp={right:'left',left:'right',top:'bottom',bottom:'top'}[sideFromJoin(x,y,W,H)];
+  switch(opp){case'right':cx=W+gap+pillR;cy=H/2;break;case'left':cx=0-gap-pillR;cy=H/2;break;case'top':cx=W/2;cy=0-gap-pillR;break;default:cx=W/2;cy=H+gap+pillR;}
+  del.style.left=(cx-pillR)+'px'; del.style.top=(cy-pillR)+'px';
+}
+function applyVisuals(nodeId, solid){
+  const s=nodeState.get(nodeId);
+  if(s.line){ s.line.setOptions({ dash: solid ? false : {len:8,gap:5} }); }
+  if(s.rect){
+    s.rect.classList.toggle('solid', solid);
+    const nodeEl=document.getElementById(nodeId);
+    if(nodeEl && nodeEl.classList.contains('netsuite-box')){
+      s.rect.style.stroke = solid ? '#111' : '#fff';
+    }else{
+      s.rect.style.stroke = '#111';
+    }
+  }
+  s.pin?.classList.toggle('solid', !solid);
+  s.pin?.classList.toggle('dashed', solid);
+}
+
+function buildCurves(){
+  nodes=[...document.querySelectorAll('.process-node')];
+  nodes.forEach(n=>{
+    sizeNodeRect(n);
+    if(!nodeState.has(n.id)) nodeState.set(n.id,{solid:false,line:null,pin:null,anchor:null,rect:null,del:null,armTimer:null});
+    const s=nodeState.get(n.id);
+    const pin=ensurePin(n), anchor=ensureAnchor(n), rect=n.querySelector('.node-rect'), del=ensureDeletePill(n);
+    placePinDeleteAndAnchor(n,pin,del,anchor);
+    if(s.line){ try{s.line.remove();}catch{} }
+    s.line=new LeaderLine(anchor, centerEl, { path:'fluid', startSocket:'auto', endSocket:'auto', size:2, color:'#000', dash: s.solid ? false : {len:8,gap:5}, startPlug:'disc', endPlug:'arrow3', endPlugSize:1.2 });
+    s.pin=pin; s.anchor=anchor; s.rect=rect; s.del=del; nodeState.set(n.id,s); applyVisuals(n.id, s.solid);
+  });
+  positionAll();
+}
+function positionAll(){
+  nodes.forEach(n=>{
+    sizeNodeRect(n);
+    const s=nodeState.get(n.id);
+    if(s && s.pin && s.anchor && s.del){ placePinDeleteAndAnchor(n, s.pin, s.del, s.anchor); }
+  });
+  nodeState.forEach(s=> s.line && s.line.position());
+}
+
+/* Freeze nodes + center to px so layout doesn’t shift when drawer changes */
+function freezeInitialNodePositions(){
+  const cr=diagram.getBoundingClientRect();
+  document.querySelectorAll('.process-node').forEach(n=>{
+    const nr=n.getBoundingClientRect();
+    n.style.left=(nr.left - cr.left) + 'px';
+    n.style.top =(nr.top  - cr.top ) + 'px';
+    n.style.right='auto'; n.style.bottom='auto'; n.style.transform='none';
+  });
+  const cc=centerEl.getBoundingClientRect();
+  centerEl.style.left = (cc.left - cr.left) + 'px';
+  centerEl.style.top  = (cc.top  - cr.top ) + 'px';
+  centerEl.style.transform='none';
+}
+
+/* Fit area above drawer; keep rays locked */
+function fitDiagramToViewport(){
+  const safeGap=12;
+  const top = diagram.getBoundingClientRect().top;
+  const drawerH = drawer.getBoundingClientRect().height;
+  const avail = Math.max(420, window.innerHeight - drawerH - top - safeGap);
+  diagram.style.flex = '0 0 ' + avail + 'px';
+  diagram.style.height = avail + 'px';
+  drawRays(); positionAll();
+}
+window.addEventListener('resize', fitDiagramToViewport);
+
+/* Delegated clicks: toggle & delete (also save per-page) */
+document.addEventListener('click', (e)=>{
+  const pin = e.target.closest('.toggle-pin');
+  if(pin){
+    const node = pin.closest('.process-node');
+    if(node && nodeState.has(node.id)){
+      const s=nodeState.get(node.id); setNodeState(node.id, !s.solid);
+      saveNodesForPage(currentPageId);
+    }
+    return;
+  }
+  const del = e.target.closest('.delete-pill');
+  if(del){
+    const node = del.closest('.process-node'); if(!node || !nodeState.has(node.id)) return;
+    const st = nodeState.get(node.id);
+    if(del.classList.contains('armed')){
+      if(st.armTimer){ clearTimeout(st.armTimer); st.armTimer=null; }
+      removeNode(node.id);
+      saveNodesForPage(currentPageId);
+    }else{
+      del.classList.add('armed');
+      if(st.armTimer){ clearTimeout(st.armTimer); }
+      st.armTimer=setTimeout(()=>{ del.classList.remove('armed'); st.armTimer=null; },1500);
+    }
+  }
+});
+function setNodeState(nodeId, solid){
+  const s=nodeState.get(nodeId); s.solid=solid; applyVisuals(nodeId, solid);
+  if(s.line){ const old=s.line.options.size||2; s.line.setOptions({size:4}); setTimeout(()=>s.line.setOptions({size:old}),120); }
+}
+function removeNode(nodeId){
+  const s=nodeState.get(nodeId);
+  if(s?.line){ try{s.line.remove();}catch{} }
+  const el=document.getElementById(nodeId); if(el){ el.remove(); }
+  nodeState.delete(nodeId);
+}
+
+/* Generic draggable with optional onEnd callback */
+function makeDraggable(el, container, onEnd){
+  let dragging=false,startX=0,startY=0,baseLeft=0,baseTop=0,normalized=false;
+  function start(e){
+    if(e.target.closest('.toggle-pin') || e.target.closest('.delete-pill')) return;
+    e.preventDefault(); dragging=true;
+    if(!normalized){ normalize(); normalized=true; }
+    const p=(e.touches?e.touches[0]:e);
+    const er=el.getBoundingClientRect(), cr=container.getBoundingClientRect();
+    baseLeft=er.left-cr.left; baseTop=er.top-cr.top; startX=p.clientX; startY=p.clientY;
+    window.addEventListener('mousemove',move,{passive:false});
+    window.addEventListener('touchmove',move,{passive:false});
+    window.addEventListener('mouseup',up,{once:true});
+    window.addEventListener('touchend',up,{once:true});
+  }
+  function move(e){
+    if(!dragging) return; e.preventDefault();
+    const p=(e.touches?e.touches[0]:e);
+    const dx=p.clientX-startX, dy=p.clientY-startY;
+    el.style.left=(baseLeft+dx)+'px'; el.style.top=(baseTop+dy)+'px';
+    if (el.classList.contains('process-node')){
+      const s=nodeState.get(el.id); if(s&&s.pin&&s.anchor&&s.del){ placePinDeleteAndAnchor(el, s.pin, s.del, s.anchor); s.line && s.line.position(); }
+    } else if (el.id==='node-center'){ positionAll(); drawRays(); }
+  }
+  function up(){ dragging=false; window.removeEventListener('mousemove',move); window.removeEventListener('touchmove',move); if(onEnd) onEnd(el); }
+  function normalize(){ const er=el.getBoundingClientRect(), cr=container.getBoundingClientRect(); el.style.left=(er.left-cr.left)+'px'; el.style.top=(er.top-cr.top)+'px'; el.style.right='auto'; el.style.bottom='auto'; el.style.transform='none'; }
+  el.addEventListener('mousedown',start,{passive:false}); el.addEventListener('touchstart',start,{passive:false});
+}
+
+/* Even layout with protected 12 o’clock when NetSuite present */
+function evenAngles(count, hasNetSuite){
+  if(!count) return [];
+  if(!hasNetSuite){
+    const start=-150, step=360/count; const arr=[];
+    for(let i=0;i<count;i++) arr.push(start + step*i);
+    return arr;
+  }
+  const GAP_CENTER=-90, GAP_WIDTH=40;
+  const SPAN=360-GAP_WIDTH;
+  const START=GAP_CENTER + GAP_WIDTH/2;
+  const step=SPAN/count;
+  const arr=[];
+  for(let i=0;i<count;i++){ arr.push(START + step*(i+0.5)); }
+  return arr;
+}
+function posFromDeg(deg, ring=2){
+  const r = RINGS[ring] || RINGS[2];
+  const rad = (deg)*Math.PI/180;
+  const x = 50 + r.rx*Math.cos(rad);
+  const y = 50 + r.ry*Math.sin(rad);
+  return {x,y};
+}
+
+/* ======== Nodes persistence helpers ======== */
+function saveNodesForPage(pageId){
+  if(!pageId) return;
+  const records=[...document.querySelectorAll('.process-node')].map(el=>{
+    const s=nodeState.get(el.id) || {solid:false};
+    return {
+      id: el.id,
+      label: el.dataset.label || el.textContent || '',
+      left: parseFloat(el.style.left)||0,
+      top:  parseFloat(el.style.top)||0,
+      solid: !!s.solid,
+      netsuite: el.classList.contains('netsuite-box')
+    };
+  });
+  nodesStore[pageId] = { nodes: records };
+  localStorage.setItem(LS_NODES, JSON.stringify(nodesStore));
+}
+function loadSavedNodesForPage(pageId){
+  const entry = nodesStore[pageId];
+  return (entry && Array.isArray(entry.nodes)) ? entry.nodes : null;
+}
+
+/* Builders */
+function addNode(labelRaw, xPct, yPct, idHint=''){
+  const node=document.createElement('div');
+  const id = `node-${slug(idHint||labelRaw)}-${Math.random().toString(36).slice(2,7)}`;
+  node.id=id; node.className='process-node';
+  node.dataset.label = labelRaw;
+  node.innerHTML = `<svg class="node-frame" width="100%" height="100%"><rect class="node-rect"/></svg>${labelRaw.replace(/\n/g,'<br/>')}`;
+  nodesWrap.appendChild(node);
+  node.style.left = `calc(${xPct}% - 70px)`;
+  node.style.top  = `calc(${yPct}% - 48px)`;
+  nodeState.set(node.id,{solid:false,line:null,pin:null,anchor:null,rect:null,del:null,armTimer:null});
+  return node;
+}
+function addNodeFromRecord(rec){
+  const node=document.createElement('div');
+  node.id = rec.id || `node-${slug(rec.label)}-${Math.random().toString(36).slice(2,7)}`;
+  node.className='process-node';
+  node.dataset.label = rec.label || '';
+  node.innerHTML = `<svg class="node-frame" width="100%" height="100%"><rect class="node-rect"/></svg>${(rec.label||'').replace(/\n/g,'<br/>')}`;
+  nodesWrap.appendChild(node);
+  node.style.left = (rec.left||0)+'px';
+  node.style.top  = (rec.top||0)+'px';
+  nodeState.set(node.id,{solid:!!rec.solid,line:null,pin:null,anchor:null,rect:null,del:null,armTimer:null});
+  return node;
+}
+function addNetSuiteNorthDefault(){
+  const node=document.createElement('div');
+  node.id='node-netsuite-north';
+  node.className='process-node netsuite-box';
+  node.dataset.label = 'NetSuite';
+  node.innerHTML=`
+    <svg class="node-frame" width="100%" height="100%"><rect class="node-rect"/></svg>
+    <img alt="NetSuite" src="${CDN_MARKS}Netsuite_White.svg" data-alt-src="${CDN_TYPES}Netsuite_White.svg"/>
+  `;
+  const {x,y}=posFromDeg(-90,2);
+  node.style.left=`calc(${x}% - 70px)`;
+  node.style.top =`calc(${y}% - 48px)`;
+  nodesWrap.appendChild(node);
+  attachImgFallbacks(node);
+  nodeState.set(node.id,{solid:true,line:null,pin:null,anchor:null,rect:null,del:null,armTimer:null});
+}
+function addNetSuiteFromRecord(rec){
+  const node=document.createElement('div');
+  node.id = rec.id || 'node-netsuite-north';
+  node.className='process-node netsuite-box';
+  node.dataset.label = 'NetSuite';
+  node.innerHTML=`
+    <svg class="node-frame" width="100%" height="100%"><rect class="node-rect"/></svg>
+    <img alt="NetSuite" src="${CDN_MARKS}Netsuite_White.svg" data-alt-src="${CDN_TYPES}Netsuite_White.svg"/>
+  `;
+  node.style.left=(rec.left||0)+'px';
+  node.style.top =(rec.top||0)+'px';
+  nodesWrap.appendChild(node);
+  attachImgFallbacks(node);
+  nodeState.set(node.id,{solid:!!rec.solid,line:null,pin:null,anchor:null,rect:null,del:null,armTimer:null});
+}
+
+/* Destroy page */
+function destroyCurrentPage(){
+  nodeState.forEach(s=>{ if(s.line){ try{s.line.remove();}catch{} } });
+  nodeState.clear(); nodesWrap.innerHTML='';
+}
+
+/* ======== Page load/render ======== */
+async function loadPage(id){
+  const page=PAGES.find(p=>p.id===id) || PAGES[0];
+  pageTitleEl.textContent = page.title;
+  destroyCurrentPage();
+
+  const saved = loadSavedNodesForPage(id);
+  let builtFromSaved=false;
+
+  if(saved && saved.length){
+    saved.forEach(rec=>{
+      if(rec.netsuite){ addNetSuiteFromRecord(rec); }
+      else { addNodeFromRecord(rec); }
+    });
+    builtFromSaved=true;
+  } else {
+    const labels = page.nodes.slice();
+    const angles = evenAngles(labels.length, page.netsuite);
+    labels.forEach((label, i)=>{
+      const {x,y} = posFromDeg(angles[i], 2);
+      addNode(label, x, y, label);
+    });
+    if(page.netsuite) addNetSuiteNorthDefault();
+  }
+
+  fitDiagramToViewport();
+  await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+  if (document.fonts && document.fonts.ready) { try { await document.fonts.ready; } catch{} }
+
+  freezeInitialNodePositions();
+  buildCurves();
+  positionAll();
+
+  [...document.querySelectorAll('.process-node')].forEach(n=>makeDraggable(n,diagram, ()=>saveNodesForPage(currentPageId)));
+  makeDraggable(centerEl,diagram);
+
+  setTimeout(()=>{ positionAll(); drawRays(); },300);
+  location.hash = id;
+
+  if(!builtFromSaved){ saveNodesForPage(id); }
+}
+
+/* ========= Init + page switching ========= */
+function buildPageDropdown(){ pageSelect.innerHTML = PAGES.map(p=>`<option value="${p.id}">${p.title}</option>`).join(''); }
+function buildSelectFromHash(){ buildPageDropdown(); const id = (location.hash||'').replace('#','') || PAGES[0].id; pageSelect.value = id; currentPageId=id; }
+pageSelect.addEventListener('change', async ()=>{
+  saveTilesForPage(currentPageId);
+  const nextId = pageSelect.value;
+  await loadPage(nextId);
+  currentPageId = nextId;
+  renderTilesForPage(currentPageId);
+});
+
+/* Reset Nodes (ONLY current page) */
+resetNodesBtn.addEventListener('click', async ()=>{
+  if(!currentPageId) return;
+  delete nodesStore[currentPageId];
+  localStorage.setItem(LS_NODES, JSON.stringify(nodesStore));
+  await loadPage(currentPageId);
+  renderTilesForPage(currentPageId);
+});
+
+/* ======== Export JSON for Ask Celigo ======== */
+function collectDiagramBundle(){
+  const pageId = currentPageId;
+  const pageMeta = (PAGES.find(p=>p.id===pageId) || {title:pageId});
+  const nodesArr = [...document.querySelectorAll('.process-node')].map(el=>{
+    const s = nodeState.get(el.id) || {solid:false};
+    return {
+      id: el.id,
+      label: el.dataset.label || el.textContent || '',
+      left: Math.round(parseFloat(el.style.left)||0),
+      top:  Math.round(parseFloat(el.style.top)||0),
+      lineStyle: s.solid ? 'solid' : 'dashed',
+      isNetSuite: el.classList.contains('netsuite-box')
+    };
+  });
+  const tilesArr = (tilesState[pageId] || []).map(t=>({
+    name: t.name, src: t.src, left: Math.round(t.left), top: Math.round(t.top)
+  }));
+  const centerRect = centerEl.getBoundingClientRect();
+  const diagRect   = diagram.getBoundingClientRect();
+  return {
+    $schema: "https://celigo.example/schema/celigo-diagram.v1.json",
+    version: "CeligoDiagram/v1",
+    pageId,
+    pageTitle: pageMeta.title,
+    timestamp: new Date().toISOString(),
+    canvas: {
+      width: Math.round(diagRect.width),
+      height: Math.round(diagRect.height),
+      center: {
+        left: Math.round(centerRect.left - diagRect.left),
+        top:  Math.round(centerRect.top  - diagRect.top)
+      }
+    },
+    nodes: nodesArr,
+    tiles: tilesArr
+  };
+}
+function downloadJSON(filename, text){
+  const blob = new Blob([text], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url), 1000);
+}
+async function copyToClipboard(text){
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch { return false; }
+}
+exportAskBtn.addEventListener('click', async ()=>{
+  const bundle = collectDiagramBundle();
+  const json   = JSON.stringify(bundle, null, 2);
+  downloadJSON(`celigo-diagram-${bundle.pageId}.json`, json);
+  const copied = await copyToClipboard(json);
+  exportAskBtn.textContent = copied ? 'Exported + Copied!' : 'Exported!';
+  setTimeout(()=>{ exportAskBtn.textContent = 'Export JSON for Ask Celigo'; }, 1800);
+});
+
+/* ======== Boot ======== */
+function buildDrawerAndApp(){
+  buildDrawer(); attachImgFallbacks(document);
+  buildSelectFromHash();
+  loadPage(currentPageId).then(()=>{ renderTilesForPage(currentPageId); });
+}
+window.addEventListener('resize', fitDiagramToViewport);
+window.addEventListener('load', buildDrawerAndApp);
+</script>
+</body>
+</html>
